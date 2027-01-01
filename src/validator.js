@@ -80,6 +80,14 @@ export function validateSchedule(input, schedule, options = {}) {
     const end = a.end;
     const deviceId = a.deviceId ?? task.deviceId;
     const operatorId = a.operatorId;
+    if (deviceId !== task.deviceId) {
+      conflicts.push({
+        type: "DEVICE_MISMATCH",
+        taskIds: [task.id],
+        resourceId: deviceId,
+        message: `任务 ${task.id} 必须使用指定设备 ${task.deviceId}`
+      });
+    }
 
     if (!Number.isFinite(start) || !Number.isFinite(end)) {
       conflicts.push({

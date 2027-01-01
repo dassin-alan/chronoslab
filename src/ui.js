@@ -94,29 +94,28 @@ export function mountApp(root, getState, dispatch) {
   return { render };
 }
 
+export function scheduleLabel(state) {
+  if (state.normalizeErrors?.length) return "数据错误";
+  if (state.validation?.valid === false) return "存在冲突";
+  const labels = {
+    OPTIMAL: "已证明最优", FEASIBLE: "可行方案", LIMIT_REACHED: "搜索已达上限",
+    MANUAL: "人工调整", IMPORTED: "导入方案", INVALID: "数据错误"
+  };
+  return labels[state.solveStatus] ?? "待核实";
+}
+
 function buildLiveMessage(state) {
   if (state.lastError?.message) return state.lastError.message;
   if (state.lastAction === "SOLVE") {
-    return `排程完成，耗时 ${state.lastSolveMs} 毫秒`;
+    return `${scheduleLabel(state)}，耗时 ${state.lastSolveMs} 毫秒`;
   }
   return `状态: ${state.lastAction || "就绪"}`;
 }
 
 function renderHeader(state, dispatch) {
-  const statusTone =
-    state.normalizeErrors?.length > 0
-      ? "danger"
-      : state.validation?.valid === false
-        ? "warn"
-        : "ok";
-  const statusText =
-    state.normalizeErrors?.length > 0
-      ? "数据错误"
-      : state.manualMode
-        ? "人工调整"
-        : state.validation?.valid
-          ? "自动最优"
-          : "存在冲突";
+  const statusText = scheduleLabel(state);
+  const invalid = state.normalizeErrors?.length || state.validation?.valid === false || state.solveStatus === "INVALID";
+  const statusTone = invalid ? "danger" : state.solveStatus === "LIMIT_REACHED" ? "warn" : "ok";
 
   return el("header", { className: "app-header" }, [
     el("div", { className: "brand" }, [
@@ -195,7 +194,12 @@ function renderControls(state, dispatch) {
           className: "primary",
           onClick: () => dispatch({ type: "SOLVE" })
         },
-        ["重新求解最优排程"]
+        ["精确搜索"]
+      ),
+      el(
+        "button",
+        { type: "button", onClick: () => dispatch({ type: "SOLVE", mode: "fast" }) },
+        ["快速排程"]
       ),
       el(
         "button",
@@ -224,7 +228,7 @@ function renderControls(state, dispatch) {
           className: "ghost",
           onClick: () => dispatch({ type: "RESET" })
         },
-        ["恢复初始最优"]
+        ["恢复初始排程"]
       )
     ])
   ];

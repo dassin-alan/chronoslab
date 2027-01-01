@@ -1,16 +1,4 @@
-/**
- * Exact branch-and-bound scheduler for ChronosLab.
- *
- * Search: topological DFS over place/skip decisions.
- * Start-time domain reduced to event points (resource release times,
- * availability/maintenance boundaries, earliest start) so branching
- * stays tractable while remaining complete for left-shift-equivalent
- * and all gap-aligned optima under 15-minute grids.
- *
- * Lexicographic objectives (max/min) via compareScores; first feasible
- * greedy seed strengthens pruning.
- */
-
+// Exact search enumerates every feasible grid slot. Fast search samples gap starts.
 import { WORKDAY_START, WORKDAY_END, GRID, minutesToTime } from "./normalize.js";
 import {
   scoreSchedule,
@@ -18,25 +6,6 @@ import {
   isFeasiblePlacement,
   validateSchedule
 } from "./validator.js";
-
-function cloneInput(input) {
-  return {
-    devices: (input.devices || []).map((d) => ({
-      ...d,
-      available: (d.available || []).map((iv) => ({ ...iv })),
-      maintenance: (d.maintenance || []).map((iv) => ({ ...iv }))
-    })),
-    operators: (input.operators || []).map((o) => ({
-      ...o,
-      available: (o.available || []).map((iv) => ({ ...iv }))
-    })),
-    tasks: (input.tasks || []).map((t) => ({
-      ...t,
-      operators: [...t.operators],
-      dependsOn: [...t.dependsOn]
-    }))
-  };
-}
 
 function topoOrder(tasks) {
   const byId = new Map(tasks.map((t) => [t.id, t]));
@@ -93,34 +62,7 @@ function snapUp(m) {
   return m + (GRID - (m % GRID));
 }
 
-/**
- * Complete set of candidate starts for a task given current placement:
- * all 15-min slots from minStart..maxStart that are feasible would be huge;
- * we use event-point domain + scan-forward earliest-per-gap which is
- * sufficient for optimality under regular resource calendars:
- * any feasible interval can be left-shifted to an event point without
- * worsening tardiness/makespan/idle when no positive release inside the gap
- * other than event points we collect.
- *
- * Event points: minStart, device free times, operator free times,
- * availability starts, maintenance ends.
- * Additionally include every grid point that starts a free common window
- * by walking minStart→maxStart but ONLY keep points where the slot is
- * the first grid of a newly free resource state (delta detection).
- *
- * Practical complete approach for n≤12: walk the grid but skip runs of
- * identical feasibility for (device free, op free) — only first of each
- * contiguous feasible segment per operator. This preserves all left-justified
- * placements and all placements that wait for a resource; mid-segment delay
- * can only hurt weighted tardiness / makespan / idle, never help priority/value/
- * mandatory. For equal tardiness, earlier starts dominate makespan; for idle
- * fragments, packing left is optimal. Deterministic key prefers earlier times
- * in our search order when scores equal... actually key is lex of "T@time#op",
- * earlier times give smaller keys for same HH pattern... "08:00" < "08:15".
- * So delaying never helps objective 7 either when prefix equal.
- * → Only earliest start of each contiguous feasible segment is needed.
- */
-function candidateStarts(task, placed, input, offlineDevices, operatorId) {
+function candidateStarts(task, placed, input, offlineDevices, operatorId, mode) {
   if (offlineDevices.has(task.deviceId)) return [];
 
   let minStart = Math.max(task.earliestStart, WORKDAY_START);
@@ -144,29 +86,12 @@ function candidateStarts(task, placed, input, offlineDevices, operatorId) {
       placed,
       offlineDevices
     );
-    if (ok && !prevFeasible) {
+    if (ok && (mode === "exact" || !prevFeasible)) {
       starts.push(s);
     }
     prevFeasible = ok;
   }
   return starts;
-}
-
-function optimisticBound(tasks, placedIds, partial) {
-  let mand = partial.mandatoryCount;
-  let pri = partial.prioritySum;
-  let val = partial.valueSum;
-  for (const t of tasks) {
-    if (placedIds.has(t.id)) continue;
-    if (t.mandatory) mand += 1;
-    pri += t.priority;
-    val += t.value;
-  }
-  return { mandatoryCount: mand, prioritySum: pri, valueSum: val };
-}
-
-function partialScore(input, placed) {
-  return scoreSchedule(input, { assignments: [...placed.values()] });
 }
 
 function buildExplanation(score) {
@@ -181,188 +106,145 @@ function buildExplanation(score) {
   ].join("；");
 }
 
-/**
- * Greedy seed: schedule in topo order at earliest feasible (op,start).
- */
-function greedySeed(input, offlineDevices) {
-  const ordered = topoOrder(input.tasks);
+function search(input, options, started) {
+  const { mode = "exact", maxNodes = 2_000_000, maxMs = Infinity } = options;
+  if (!["exact", "fast"].includes(mode)) throw new RangeError("unknown search mode");
+  if (!Number.isSafeInteger(maxNodes) || maxNodes < 0 ||
+      typeof maxMs !== "number" || !(maxMs >= 0)) {
+    throw new RangeError("invalid search budget");
+  }
+  const offline = new Set(options.offlineDevices ?? input.devices.filter(d => d.offline).map(d => d.id));
+  const tasks = topoOrder(input.tasks);
   const placed = new Map();
-  for (const task of ordered) {
-    if (!task.dependsOn.every((d) => placed.has(d))) continue;
-    const ops = [...task.operators].sort((a, b) => a.localeCompare(b));
-    let best = null;
-    for (const opId of ops) {
-      const starts = candidateStarts(task, placed, input, offlineDevices, opId);
-      for (const start of starts) {
-        best = {
-          taskId: task.id,
-          start,
-          end: start + task.duration,
-          deviceId: task.deviceId,
-          operatorId: opId
-        };
-        break;
-      }
-      if (best) break;
-    }
-    if (best) placed.set(task.id, best);
-  }
-  return placed;
-}
-
-function search(input, options = {}) {
-  const offlineDevices = new Set(
-    options.offlineDevices ||
-      input.devices.filter((d) => d.offline).map((d) => d.id)
-  );
-
-  const devices = input.devices.map((d) => ({
-    ...d,
-    offline: offlineDevices.has(d.id)
-  }));
-  const eff = { ...input, devices };
-  const ordered = topoOrder(eff.tasks);
-
-  let best = null;
-  let bestScore = null;
   let nodes = 0;
-  const maxNodes = options.maxNodes ?? 2_000_000;
+  let limitReason = null;
+  let best = { assignments: [], score: scoreSchedule(input, { assignments: [] }) };
 
-  function consider(placed) {
-    const assignments = [...placed.values()].sort((a, b) =>
-      a.taskId.localeCompare(b.taskId)
-    );
-    const score = scoreSchedule(eff, { assignments });
-    if (!bestScore || compareScores(score, bestScore) > 0) {
-      bestScore = score;
-      best = {
-        assignments,
-        unscheduledTaskIds: score.unscheduledTaskIds,
-        score
-      };
+  function expired() {
+    if (maxMs !== Infinity && performance.now() - started >= maxMs) limitReason = "time";
+    return limitReason !== null;
+  }
+
+  // Even if all later tasks fit, a skipped task can never be recovered.
+  // Build the value bound in the same order as the leaf score to avoid
+  // changing a floating point sum. All normalized values are nonnegative.
+  const sorted = [...tasks].sort((a, b) => a.id.localeCompare(b.id));
+  const index = new Map(tasks.map((t, i) => [t.id, i]));
+  const operators = new Map(tasks.map(t => [t.id, [...t.operators].sort((a, b) => a.localeCompare(b))]));
+  const latest = new Map();
+  function consider() {
+    const assignments = sorted.map(t => placed.get(t.id)).filter(Boolean);
+    const score = scoreSchedule(input, { assignments });
+    if (compareScores(score, best.score) <= 0) return;
+    best = { assignments, score };
+    // With every positive-priority task on time, no winner can skip a task,
+    // miss a due date or finish later. Propagate these necessary deadlines.
+    if (score.scheduledCount === tasks.length && score.weightedTardiness === 0) {
+      for (const t of tasks) latest.set(t.id, Math.min(t.due, score.makespan));
+      for (let i = tasks.length - 1; i >= 0; i--) {
+        const t = tasks[i];
+        const lastStart = latest.get(t.id) - t.duration;
+        for (const id of t.dependsOn) latest.set(id, Math.min(latest.get(id), lastStart));
+      }
     }
   }
 
-  // Seed
-  const seed = greedySeed(eff, offlineDevices);
-  consider(seed);
-
-  function canPrune(placed) {
-    if (!bestScore) return false;
-    const partial = partialScore(eff, placed);
-    const bound = optimisticBound(eff.tasks, new Set(placed.keys()), partial);
-    if (bound.mandatoryCount < bestScore.mandatoryCount) return true;
-    if (
-      bound.mandatoryCount === bestScore.mandatoryCount &&
-      bound.prioritySum < bestScore.prioritySum
-    ) {
-      return true;
+  function dominated(i) {
+    let mandatory = 0, priority = 0, value = 0, tardiness = 0, makespan = 0;
+    for (const t of sorted) {
+      const a = placed.get(t.id);
+      if (!a && index.get(t.id) < i) continue;
+      mandatory += Number(t.mandatory);
+      priority += t.priority;
+      value += t.value;
+      if (a) {
+        tardiness += Math.max(0, a.end - t.due) * t.priority;
+        makespan = Math.max(makespan, a.end);
+      }
     }
-    if (
-      bound.mandatoryCount === bestScore.mandatoryCount &&
-      bound.prioritySum === bestScore.prioritySum &&
-      bound.valueSum < bestScore.valueSum
-    ) {
-      return true;
-    }
-    // Tardiness lower bound: current tardiness only (remaining ≥ 0)
-    if (
-      bound.mandatoryCount === bestScore.mandatoryCount &&
-      bound.prioritySum === bestScore.prioritySum &&
-      bound.valueSum === bestScore.valueSum &&
-      partial.weightedTardiness > bestScore.weightedTardiness
-    ) {
-      return true;
-    }
-    return false;
+    const s = best.score;
+    if (mandatory !== s.mandatoryCount) return mandatory < s.mandatoryCount;
+    if (priority !== s.prioritySum) return priority < s.prioritySum;
+    if (value !== s.valueSum) return value < s.valueSum;
+    if (tardiness !== s.weightedTardiness) return tardiness > s.weightedTardiness;
+    return makespan > s.makespan;
   }
 
-  function dfs(idx, placed) {
-    nodes += 1;
-    if (nodes > maxNodes) return;
-
-    if (idx >= ordered.length) {
-      consider(placed);
+  function visit(i) {
+    if (expired()) return;
+    if (nodes >= maxNodes) {
+      limitReason = "nodes";
       return;
     }
-    if (canPrune(placed)) return;
+    nodes++;
+    if (dominated(i)) return;
+    if (i === tasks.length) {
+      consider();
+      return;
+    }
 
-    const task = ordered[idx];
-    const depsOk = task.dependsOn.every((d) => placed.has(d));
-
-    // Collect place options deterministically
-    const optionsList = [];
-    if (depsOk) {
-      const operators = [...task.operators].sort((a, b) => a.localeCompare(b));
-      for (const opId of operators) {
-        const starts = candidateStarts(
-          task,
-          placed,
-          eff,
-          offlineDevices,
-          opId
-        );
-        for (const start of starts) {
-          optionsList.push({ opId, start });
+    const task = tasks[i];
+    if (task.dependsOn.every(id => placed.has(id))) {
+      for (const op of operators.get(task.id)) {
+        if (expired()) return;
+        for (const start of candidateStarts(task, placed, input, offline, op, mode)) {
+          if (latest.has(task.id) && start + task.duration > latest.get(task.id)) break;
+          placed.set(task.id, {
+            taskId: task.id, deviceId: task.deviceId, operatorId: op,
+            start, end: start + task.duration
+          });
+          visit(i + 1);
+          placed.delete(task.id);
+          if (limitReason) return;
         }
       }
     }
+    visit(i + 1);
+  }
 
-    // Try placements first (better bounds), then skip
-    for (const { opId, start } of optionsList) {
+  // Seed before spending the DFS node budget. The time budget includes this pass.
+  for (const task of tasks) {
+    if (expired()) break;
+    for (const op of operators.get(task.id)) {
+      const [start] = candidateStarts(task, placed, input, offline, op, "fast");
+      if (start === undefined) continue;
       placed.set(task.id, {
-        taskId: task.id,
-        start,
-        end: start + task.duration,
-        deviceId: task.deviceId,
-        operatorId: opId
+        taskId: task.id, deviceId: task.deviceId, operatorId: op,
+        start, end: start + task.duration
       });
-      dfs(idx + 1, placed);
-      placed.delete(task.id);
-      if (nodes > maxNodes) return;
+      break;
     }
-
-    // Skip — unless mandatory and we already know we can schedule more mandatories
-    // Always allow skip for completeness
-    dfs(idx + 1, placed);
   }
-
-  dfs(0, new Map());
-
-  if (!best) {
-    const emptyScore = scoreSchedule(eff, { assignments: [] });
-    best = {
-      assignments: [],
-      unscheduledTaskIds: emptyScore.unscheduledTaskIds,
-      score: emptyScore
-    };
-  }
-
+  consider();
+  placed.clear();
+  visit(0);
+  const status = limitReason ? "LIMIT_REACHED" : mode === "exact" ? "OPTIMAL" : "FEASIBLE";
   return {
-    ...best,
-    stats: { nodesExplored: nodes, taskOrder: ordered.map((t) => t.id) }
+    ...best, status, unscheduledTaskIds: best.score.unscheduledTaskIds,
+    stats: { mode, limitReason, nodesExplored: nodes, taskOrder: tasks.map(t => t.id) }
   };
 }
 
 export function solveSchedule(input, options = {}) {
-  const t0 = Date.now();
-  const result = search(cloneInput(input), options);
-  const elapsedMs = Date.now() - t0;
-
-  const explanation = [
-    "采用精确分支定界：拓扑序决策 + 连续可行段左端点候选时间 + 乐观界剪枝。",
-    `搜索节点 ${result.stats.nodesExplored}。`,
-    buildExplanation(result.score),
-    `计算耗时 ${elapsedMs} ms。`
+  const start = performance.now();
+  if (input.errors?.length) {
+    return {
+      status: "INVALID", assignments: [], unscheduledTaskIds: input.tasks.map(t => t.id),
+      score: null, stats: { nodesExplored: 0, elapsedMs: 0, limitReason: null },
+      explanation: "输入数据未通过规范化，请先修正错误。"
+    };
+  }
+  const result = search(input, options, start);
+  const { limitReason, nodesExplored } = result.stats;
+  const summary = limitReason
+    ? (limitReason === "time" ? "时间" : "节点") + "预算已用尽，当前可行方案未证明最优。"
+    : result.status === "OPTIMAL" ? "精确搜索完成，已证明最优。" : "快速搜索完成，当前可行方案未证明最优。";
+  result.stats.elapsedMs = Math.round(performance.now() - start);
+  result.explanation = [
+    summary, `搜索节点 ${nodesExplored}。`, buildExplanation(result.score),
+    `计算耗时 ${result.stats.elapsedMs} ms。`
   ].join(" ");
-
-  return {
-    assignments: result.assignments,
-    unscheduledTaskIds: result.unscheduledTaskIds,
-    score: result.score,
-    stats: { ...result.stats, elapsedMs },
-    explanation
-  };
+  return result;
 }
 
 function parseTimeString(value) {
