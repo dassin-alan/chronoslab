@@ -51,7 +51,8 @@ function snapshotBusiness(state) {
     lastSolveMs: state.lastSolveMs,
     explanation: state.explanation,
     lastAction: state.lastAction,
-    manualMode: state.manualMode
+    manualMode: state.manualMode,
+    solveStatus: state.solveStatus
   };
 }
 
@@ -64,6 +65,7 @@ function restoreBusiness(state, snap) {
   state.explanation = snap.explanation;
   state.lastAction = snap.lastAction;
   state.manualMode = snap.manualMode;
+  state.solveStatus = snap.solveStatus;
 }
 
 function pushHistory(state) {
@@ -90,16 +92,18 @@ export function getEffectiveInput(state) {
   });
 }
 
-function runSolve(state) {
+function runSolve(state, { mode = "exact", maxNodes = 100_000, maxMs } = {}) {
+  if (state.normalizeErrors.length) throw new Error("请先修正输入数据");
   const input = getEffectiveInput(state);
   const result = solveSchedule(input, {
-    offlineDevices: state.offlineDevices
+    offlineDevices: state.offlineDevices, mode, maxNodes, maxMs
   });
   state.schedule = {
     assignments: result.assignments,
     unscheduledTaskIds: result.unscheduledTaskIds
   };
   state.score = result.score;
+  state.solveStatus = result.status;
   state.explanation = result.explanation;
   state.lastSolveMs = result.stats.elapsedMs;
   state.manualMode = false;
@@ -138,7 +142,7 @@ export function createInitialState(input) {
     baseInput,
     originalMaintenance,
     normalizeErrors: errors,
-    offlineDevices: [],
+    offlineDevices: baseInput.devices.filter(d => d.offline).map(d => d.id).sort(),
     priorityOverrides: {},
     maintenanceShift: {},
     schedule: { assignments: [], unscheduledTaskIds: [] },
@@ -149,6 +153,7 @@ export function createInitialState(input) {
     lastAction: "INIT",
     lastError: null,
     manualMode: false,
+    solveStatus: "INVALID",
     past: [],
     future: [],
     theme: "dark",
@@ -196,7 +201,7 @@ export function reduceState(state, action) {
       case "SOLVE": {
         pushHistory(next);
         next.status = "computing";
-        runSolve(next);
+        runSolve(next, action);
         next.status = "ready";
         next.lastAction = "SOLVE";
         break;
@@ -278,7 +283,8 @@ export function reduceState(state, action) {
         next.score = result.score;
         next.manualMode = true;
         next.validation = validateSchedule(input, next.schedule);
-        next.explanation = "已应用人工调整（非自动最优）。";
+        next.solveStatus = "MANUAL";
+        next.explanation = "已应用人工调整。";
         next.lastAction = "APPLY_MANUAL_MOVE";
         next.status = "ready";
         break;
@@ -316,7 +322,7 @@ export function reduceState(state, action) {
 
       case "RESET": {
         pushHistory(next);
-        next.offlineDevices = [];
+        next.offlineDevices = next.baseInput.devices.filter(d => d.offline).map(d => d.id).sort();
         next.priorityOverrides = {};
         next.maintenanceShift = {};
         runSolve(next);
@@ -343,16 +349,18 @@ export function reduceState(state, action) {
         next.maintenanceShift = { ...(imported.maintenanceShift || {}) };
         next.schedule = deepClone(imported.schedule);
         next.manualMode = Boolean(imported.manualMode);
-        next.explanation = imported.explanation || "已从文件导入状态";
-        const input = recomputeValidation(next);
-        if (!next.validation.valid) {
-          // Keep imported schedule but surface conflicts — still a valid history step
+        next.solveStatus = "IMPORTED";
+        next.explanation = "已从文件导入，未验证最优性。";
+        next.lastSolveMs = 0;
+        recomputeValidation(next);
+        next.schedule.unscheduledTaskIds = next.score.unscheduledTaskIds;
+        if (!next.validation.valid || next.normalizeErrors.length) {
+          next.solveStatus = "INVALID";
           next.lastError = {
             message: "导入的排程存在冲突，请检查冲突面板",
             conflicts: next.validation.conflicts
           };
         }
-        next.score = scoreSchedule(input, next.schedule);
         next.lastAction = "IMPORT_STATE";
         next.status = "ready";
         break;
