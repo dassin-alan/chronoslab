@@ -12,6 +12,11 @@
   </head>
   <body>
     <noscript>请启用 JavaScript 以运行 ChronosLab。</noscript>
+    <div style="padding:10px 4vw;display:flex;gap:1rem;align-items:center">
+      <a href="./calendar.html" style="color:inherit">跨日实验室 ↗</a>
+      <output id="solver-state" aria-live="polite"></output>
+      <button id="stop" hidden>取消求解</button>
+    </div>
     <div id="app" role="application" aria-label="ChronosLab 应用"></div>
     <script type="module" src="./src/main.js"></script>
   </body>

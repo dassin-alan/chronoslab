@@ -16,7 +16,41 @@ function getState() {
   return state;
 }
 
+let worker
+const notice=document.getElementById("solver-state")
+function stop(){
+  worker?.terminate()
+  worker=null
+  document.getElementById("app").inert=false
+  document.getElementById("stop").hidden=true
+}
+document.getElementById("stop").onclick=()=>{
+  stop()
+  notice.textContent="已取消，保留上次排程"
+}
 function dispatch(action) {
+  if(worker) return
+  if(typeof Worker!=="undefined"&&["SOLVE","SET_DEVICE_OFFLINE","SET_TASK_PRIORITY","SHIFT_MAINTENANCE","RESET"].includes(action?.type)){
+    const current=new Worker(new URL("./solver-worker.js",import.meta.url),{type:"module"})
+    worker=current
+    document.getElementById("app").inert=true
+    document.getElementById("stop").hidden=false
+    notice.textContent="正在求解…"
+    current.onmessage=({data})=>{
+      if(current!==worker)return
+      stop()
+      state=data
+      notice.textContent=state.lastError?.message||"已完成"
+      ui.render()
+    }
+    current.onerror=()=>{
+      if(current!==worker)return
+      stop()
+      notice.textContent="后台求解失败，保留上次排程"
+    }
+    current.postMessage({state,action})
+    return
+  }
   // Intercept bogus IMPORT with null from UI race — real import goes through payload
   if (action?.type === "IMPORT_STATE" && action.payload == null) {
     state = {

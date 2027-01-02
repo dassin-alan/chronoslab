@@ -111,13 +111,13 @@ function reference(input) {
   return best;
 }
 
-test("1,000 seeded calendars agree on all seven objective levels", () => {
+test("10,000 seeded calendars agree on all seven objective levels", () => {
   let seed = 20270101;
   const pick = n => {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
     return Math.floor(seed * n / 4294967296);
   };
-  for (let i = 0; i < 1000; i++) {
+  for (let i = 0; i < 10000; i++) {
     const devices = ["D", "E"].map(id => ({
       id, offline: pick(10) === 0, available: [{ start: 480, end: 540 }],
       maintenance: pick(4) === 0 ? [{ start: 495, end: 510 }] : []

@@ -1,0 +1,176 @@
+{
+  "node": "v24.18.0",
+  "platform": "win32",
+  "data": [
+    {
+      "n": 4,
+      "method": "greedy",
+      "status": "FEASIBLE",
+      "assigned": 4,
+      "value": 19,
+      "late": 12,
+      "visited": 0,
+      "elapsedMs": 0.9418999999999969
+    },
+    {
+      "n": 4,
+      "method": "local",
+      "status": "FEASIBLE",
+      "assigned": 4,
+      "value": 19,
+      "late": 12,
+      "visited": 4,
+      "elapsedMs": 0.368700000000004
+    },
+    {
+      "n": 4,
+      "method": "neighborhood",
+      "status": "FEASIBLE",
+      "assigned": 4,
+      "value": 19,
+      "late": 12,
+      "visited": 4,
+      "elapsedMs": 0.26610000000000156
+    },
+    {
+      "n": 4,
+      "method": "exact",
+      "status": "LIMIT_REACHED",
+      "assigned": 4,
+      "value": 19,
+      "late": 12,
+      "visited": 3000,
+      "elapsedMs": 10.048099999999998
+    },
+    {
+      "n": 20,
+      "method": "greedy",
+      "status": "FEASIBLE",
+      "assigned": 18,
+      "value": 88,
+      "late": 731,
+      "visited": 0,
+      "elapsedMs": 1.0632999999999981
+    },
+    {
+      "n": 20,
+      "method": "local",
+      "status": "FEASIBLE",
+      "assigned": 19,
+      "value": 96,
+      "late": 474,
+      "visited": 20,
+      "elapsedMs": 4.038699999999999
+    },
+    {
+      "n": 20,
+      "method": "neighborhood",
+      "status": "FEASIBLE",
+      "assigned": 20,
+      "value": 99,
+      "late": 461,
+      "visited": 20,
+      "elapsedMs": 4.5779
+    },
+    {
+      "n": 20,
+      "method": "exact",
+      "status": "LIMIT_REACHED",
+      "assigned": 18,
+      "value": 89,
+      "late": 755,
+      "visited": 3000,
+      "elapsedMs": 44.4638
+    },
+    {
+      "n": 80,
+      "method": "greedy",
+      "status": "FEASIBLE",
+      "assigned": 55,
+      "value": 280,
+      "late": 2500,
+      "visited": 0,
+      "elapsedMs": 1.8536000000000001
+    },
+    {
+      "n": 80,
+      "method": "local",
+      "status": "FEASIBLE",
+      "assigned": 53,
+      "value": 301,
+      "late": 2466,
+      "visited": 4,
+      "elapsedMs": 5.521500000000003
+    },
+    {
+      "n": 80,
+      "method": "neighborhood",
+      "status": "FEASIBLE",
+      "assigned": 54,
+      "value": 302,
+      "late": 2606,
+      "visited": 4,
+      "elapsedMs": 5.611699999999999
+    },
+    {
+      "n": 300,
+      "method": "greedy",
+      "status": "FEASIBLE",
+      "assigned": 191,
+      "value": 955,
+      "late": 8783,
+      "visited": 0,
+      "elapsedMs": 5.614999999999995
+    },
+    {
+      "n": 300,
+      "method": "local",
+      "status": "FEASIBLE",
+      "assigned": 179,
+      "value": 1028,
+      "late": 8486,
+      "visited": 4,
+      "elapsedMs": 26.169799999999995
+    },
+    {
+      "n": 300,
+      "method": "neighborhood",
+      "status": "FEASIBLE",
+      "assigned": 180,
+      "value": 1029,
+      "late": 8626,
+      "visited": 4,
+      "elapsedMs": 29.52969999999999
+    },
+    {
+      "n": 1000,
+      "method": "greedy",
+      "status": "FEASIBLE",
+      "assigned": 635,
+      "value": 3136,
+      "late": 28718,
+      "visited": 0,
+      "elapsedMs": 25.665400000000005
+    },
+    {
+      "n": 1000,
+      "method": "local",
+      "status": "FEASIBLE",
+      "assigned": 575,
+      "value": 3323,
+      "late": 26633,
+      "visited": 4,
+      "elapsedMs": 110.23830000000001
+    },
+    {
+      "n": 1000,
+      "method": "neighborhood",
+      "status": "FEASIBLE",
+      "assigned": 576,
+      "value": 3324,
+      "late": 26773,
+      "visited": 4,
+      "elapsedMs": 149.92989999999998
+    }
+  ]
+}
