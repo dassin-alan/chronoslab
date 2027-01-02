@@ -185,3 +185,11 @@ API 默认最多访问 2,000,000 个深度优先搜索节点，界面默认 100,
 运行 node benchmark.js 可复现[分级实验](docs/bench.json)。单次耗时受平台影响。LIMIT_REACHED 保留可行解，不能证明最优。
 
 The original seven-level one-day model and rolling calendar have different objectives. Run npm test for 10,000 independent one-hour enumerations. For a second check install reference/requirements.txt into an isolated Python environment and run python reference/check.py. CP-SAT enumerates all feasible solutions on 100 separate tiny single-day instances and independently ranks them. Neither comparison establishes optimality for the rolling heuristic. No Python packages are needed for the web app.
+
+## 跨日结果怎样复核
+
+运行 `node --test tests/calendar-reference.test.js`。独立程序在午夜前后生成 256 组三任务实例，按时间格占用逐个排除冲突，枚举分配与放弃的笛卡尔积。它在四种策略上核对可行性与得分，仅将完整搜索同穷举最优值比较。跨日四级目标依次为最大优先级总和、最大任务数、最小加权延误和最小已发布任务变更数。已发布任务取消计入变化，新增任务不计。结束时间若显式提供，必须等于开始时间加时长。非法班次或维护窗口会直接报错。
+
+`node benchmark.js` 先发布贪心排程，再将 D2 停机。在每组规模和策略下重复五次，保留单次用时与中位数。复现时请比较目标值、状态、变更数和访问步数。用时会随运行环境改变。
+
+The [independent calendar oracle](tests/calendar-reference.test.js) enumerates 256 three-job cases near midnight with seed 20270102. It uses individual resource ticks to check all four methods. Only the exact search is compared with the exhaustive optimum. The rolling objective orders total priority, job count, weighted lateness and changes to previously published jobs. The [outage benchmark](docs/bench.json) includes five timings per method and size. Check the recorded status before claiming optimality. A budget limit preserves a feasible incumbent.

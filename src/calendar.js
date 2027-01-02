@@ -17,7 +17,19 @@ export function sample(count) {
 function model(input){
   const byId=new Map(), horizon=input.days*96
   if(!Number.isSafeInteger(input.days)||input.days<1||input.days>366)throw Error("invalid horizon")
+  const identifier=id=>typeof id==="string"&&id.trim().length>0
+  const range=(lo,hi)=>Number.isSafeInteger(lo)&&Number.isSafeInteger(hi)&&lo>=0&&lo<hi&&hi<=horizon
+  for(const m of input.maintenance){
+    if(!identifier(m.resource)||!range(m.start,m.end))throw Error("invalid maintenance interval")
+  }
+  for(const [person,windows] of Object.entries(input.shifts)){
+    if(!identifier(person)||!Array.isArray(windows)||
+       windows.some(w=>!Array.isArray(w)||w.length!==2||!range(w[0],w[1])))throw Error("invalid shift")
+  }
   for(const t of input.tasks){
+    if(![t.id,t.device,t.room,t.aux].every(identifier)||
+       !Array.isArray(t.people)||!t.people.every(identifier)||
+       (t.after!=null&&!identifier(t.after)))throw Error("invalid resource or dependency")
     if(!t.id||byId.has(t.id)||!t.people.length||!t.device||!t.room||!t.aux||
        ![t.start,t.end,t.duration,t.due,t.priority,t.cooldown,t.minLag,t.maxLag].every(Number.isSafeInteger)||
        t.start<0||t.end>horizon||t.end<=t.start||t.duration<1||t.cooldown<0||t.priority<1||
@@ -44,10 +56,11 @@ function spans(t,r){
 const overlap=(a,b)=>a.start<b.end && a.end>b.start
 function reasons(input,t,r,placed,busy) {
   const issues=[],end=r.at+t.duration
+  if(r.end!==undefined&&r.end!==end)issues.push("duration")
   if(!Number.isInteger(r.at)||r.at<t.start||end>t.end)issues.push("window")
   if(!t.people.includes(r.person))issues.push("qualification")
   if(input.cancelled.includes(t.id)||input.offline.includes(t.device))issues.push("unavailable")
-  const shifts=input.shifts[r.person]
+  const shifts=Object.hasOwn(input.shifts,r.person)?input.shifts[r.person]:undefined
   if(shifts&&!shifts.some(([lo,hi])=>lo<=r.at&&end<=hi))issues.push("shift")
   if(t.after){
     const previous=placed.get(t.after)
