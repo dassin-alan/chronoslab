@@ -174,6 +174,14 @@ API 默认最多访问 2,000,000 个深度优先搜索节点，界面默认 100,
 
 运行 `npm test` 执行完整测试，或运行 `node --test tests/optimality.test.js` 复现上述反例和预算边界。[GitHub Actions](.github/workflows/ci.yml) 在 Windows 与 Ubuntu 上使用 Node 20 和 24。
 
-[独立对照程序](tests/optimality.test.js) 使用固定种子 20270101 生成 1,000 组一小时日历，每组 2—4 项任务、两台设备、两位操作员。参考实现独立枚举选择、验证约束并计算七级目标，不调用生产求解器、校验器或评分函数。它覆盖离线、维护、依赖、人员冲突和时间限制等组合。小规模对照用于发现回归，完整搜索的依据仍是候选覆盖和剪枝条件。
+[独立对照程序](tests/optimality.test.js) 使用固定种子 20270101 生成 10,000 组一小时日历，每组 2—4 项任务、两台设备、两位操作员。参考实现独立枚举选择、验证约束并计算七级目标，不调用生产求解器、校验器或评分函数。它覆盖离线、维护、依赖、人员冲突和时间限制等组合。小规模对照用于发现回归，完整搜索的依据仍是候选覆盖和剪枝条件。
 
-应用只处理一个工作日，不拆分任务。求解在浏览器主线程运行，较难实例可能导致界面短暂等待。需要稳定对比时请固定节点预算、关闭时间限制，并单独记录耗时。页面上的测试摘要不能代替当前版本的测试运行。
+主页面处理一个工作日，不拆分任务。手动发起的求解和停机调整在 Web Worker 运行，可取消并保留旧结果。初始示例仍在主线程加载。需要稳定对比时请固定节点预算、关闭时间限制，并单独记录耗时。页面上的测试摘要不能代替当前版本的测试运行。
+
+## 跨日排程与独立核验
+
+运行 npm start 后，从首页进入[跨日实验室](calendar.html)。可以模拟 D2 停机并对照三种启发式和有预算的精确搜索。独立的滚动日历以午夜起算的 15 分钟为单位，支持连续跨日作业、维护、冷却、房间、辅助资源、人员班次、限定前后间隔、取消和改期成本。场景生成器给出固定输入。比较顺序为优先级、已排数量、加权延迟、改期数量。大于 30 项只运行启发式。
+
+运行 node benchmark.js 可复现[分级实验](docs/bench.json)。单次耗时受平台影响。LIMIT_REACHED 保留可行解，不能证明最优。
+
+The original seven-level one-day model and rolling calendar have different objectives. Run npm test for 10,000 independent one-hour enumerations. For a second check install reference/requirements.txt into an isolated Python environment and run python reference/check.py. CP-SAT enumerates all feasible solutions on 100 separate tiny single-day instances and independently ranks them. Neither comparison establishes optimality for the rolling heuristic. No Python packages are needed for the web app.

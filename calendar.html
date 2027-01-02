@@ -1,0 +1,22 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ChronosLab · 跨日排程</title>
+<style>
+*{box-sizing:border-box}body{max-width:1100px;margin:auto;padding:4vw;background:#102331;color:#f3f8fc;font:16px/1.6 system-ui}
+a,output{color:#78e4cd}h1{font-size:clamp(26px,4vw,48px);margin:12px 0}button,select{background:#204354;color:white;border:1px solid #457083;border-radius:6px;padding:10px 14px;font:inherit}
+button{cursor:pointer}#go{background:#75e4ca;color:#10312a;font-weight:700}nav{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+section{margin:16px 0;padding:20px;background:#193544;border-radius:12px}header{font:600 13px monospace;color:#94c8df}
+.row{display:grid;grid-template-columns:7em 1fr;gap:10px;margin:6px 0;align-items:center}
+.track{position:relative;min-height:24px;background:#112635;border-radius:4px;overflow:hidden}
+i{position:absolute;top:2px;bottom:2px;background:#82e0bb;min-width:2px;border-radius:2px}i.late{background:#f5b566}
+p,small{color:#bfd3df}li{overflow-wrap:anywhere}
+</style>
+<header>CHRONOSLAB / 02 · <a href="./">返回单日排程</a></header>
+<h1>临时停机，哪些实验要改期？</h1>
+<p>每格 15 分钟。比较设备、人员、房间和辅助资源的共同约束。橙色代表超过交期。</p>
+<nav><label>任务数 <select id="count"><option>6</option><option selected>24</option><option>80</option><option>300</option><option>1000</option></select></label>
+<label><input type="checkbox" id="outage"> D2 停机</label>
+<button id="go">计算并比较</button><button id="cancel" disabled>取消</button>
+<output id="progress" aria-live="polite"></output></nav>
+<main></main>
+<script type="module" src="./src/calendar-view.js"></script></html>
